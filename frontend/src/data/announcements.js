@@ -1,6 +1,25 @@
 // Newest first. Text segments preserve the existing rendered whitespace.
 export const announcements = [
   {
+    date: "2026.11.22",
+    items: [
+      [
+        {
+          text: "新收录作者12位，视频70个，熟肉67个",
+        },
+      ],
+      [
+        {
+          text: "本次更新详情: ",
+        },
+        {
+          text: "dolthub",
+          href: "https://www.dolthub.com/repositories/randomneet/random-2hu-stuff/compare/main/id0k53qqv0mjbgfqsa5i9bio8dv6s51v",
+        },
+      ],
+    ],
+  },
+  {
     date: "2026.11.15",
     items: [
       [
