@@ -7,13 +7,13 @@ PM2_APP_NAME="${PM2_APP_NAME:-r2s-api}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3000/health}"
 DATABASE="$BACKEND_DIR/random-2hu-stuff.db"
 [[ $CANDIDATE == "$BACKEND_DIR"/.database-upload.* ]] || {
-  echo 'Unexpected upload path' >&2
-  exit 1
+	echo 'Unexpected upload path' >&2
+	exit 1
 }
 for tool in python3 pm2 curl; do command -v "$tool" >/dev/null; done
 [[ -f $DATABASE && -f $CANDIDATE ]] || {
-  echo 'Existing and uploaded databases required' >&2
-  exit 1
+	echo 'Existing and uploaded databases required' >&2
+	exit 1
 }
 trap 'rm -f -- "$CANDIDATE" "$CANDIDATE-wal" "$CANDIDATE-shm"' EXIT
 pm2 describe "$PM2_APP_NAME" >/dev/null
@@ -37,21 +37,21 @@ STOPPED=0
 REPLACED=0
 DONE=0
 cleanup() {
-  local status=$?
-  trap - EXIT
-  if [[ $DONE == 0 && $STOPPED == 1 ]]; then
-    if [[ $REPLACED == 1 ]]; then
-      pm2 stop "$PM2_APP_NAME" >/dev/null || true
-      rm -f -- "$DATABASE-wal" "$DATABASE-shm"
-      cp -p -- "$BACKUP" "$DATABASE" || {
-        echo "Restore failed. Backup: $BACKUP" >&2
-        exit 1
-      }
-    fi
-    pm2 restart "$PM2_APP_NAME" || true
-  fi
-  rm -f -- "$CANDIDATE" "$CANDIDATE-wal" "$CANDIDATE-shm"
-  exit "$status"
+	local status=$?
+	trap - EXIT
+	if [[ $DONE == 0 && $STOPPED == 1 ]]; then
+		if [[ $REPLACED == 1 ]]; then
+			pm2 stop "$PM2_APP_NAME" >/dev/null || true
+			rm -f -- "$DATABASE-wal" "$DATABASE-shm"
+			cp -p -- "$BACKUP" "$DATABASE" || {
+				echo "Restore failed. Backup: $BACKUP" >&2
+				exit 1
+			}
+		fi
+		pm2 restart "$PM2_APP_NAME" || true
+	fi
+	rm -f -- "$CANDIDATE" "$CANDIDATE-wal" "$CANDIDATE-shm"
+	exit "$status"
 }
 trap cleanup EXIT
 # Preserve database ownership and mode when switching files.
@@ -76,12 +76,12 @@ rm -f -- "$DATABASE-wal" "$DATABASE-shm"
 mv -f -- "$CANDIDATE" "$DATABASE"
 pm2 restart "$PM2_APP_NAME"
 for attempt in {1..15}; do
-  if curl --max-time 2 -fsS "$HEALTH_URL" >/dev/null; then
-    DONE=1
-    echo "Database updated. Previous database backup: $BACKUP"
-    exit 0
-  fi
-  sleep 1
+	if curl --max-time 2 -fsS "$HEALTH_URL" >/dev/null; then
+		DONE=1
+		echo "Database updated. Previous database backup: $BACKUP"
+		exit 0
+	fi
+	sleep 1
 done
 echo "Health check failed; restoring previous database from $BACKUP" >&2
 exit 1

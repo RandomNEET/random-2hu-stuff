@@ -9,10 +9,10 @@ set -e
 # Load project root .env if present
 _ENV_FILE="${PROJECT_ROOT:-/root/random-2hu-stuff}/.env"
 if [[ -f $_ENV_FILE ]]; then
-  # shellcheck disable=SC1091
-  set -a
-  source "$_ENV_FILE"
-  set +a
+	# shellcheck disable=SC1091
+	set -a
+	source "$_ENV_FILE"
+	set +a
 fi
 
 : "${DOLTHUB_REPO:?'DOLTHUB_REPO is not set. Add it to /root/.env'}"
@@ -32,9 +32,9 @@ log_success() { echo -e "${GREEN}[SUCCESS]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
 if ! command -v dolt &>/dev/null; then
-  log_error "dolt is not installed. Install with:"
-  echo "  curl -L https://github.com/dolthub/dolt/releases/latest/download/install.sh | bash"
-  exit 1
+	log_error "dolt is not installed. Install with:"
+	echo "  curl -L https://github.com/dolthub/dolt/releases/latest/download/install.sh | bash"
+	exit 1
 fi
 
 log_info "Cloning $DOLTHUB_REPO from DoltHub..."
@@ -55,8 +55,8 @@ TABLES=$(dolt sql --result-format=csv -q "SHOW TABLES" | tail -n +2 | tr -d '\r'
 
 # Export each table to CSV
 for table in $TABLES; do
-  log_info "  Exporting table: $table"
-  dolt sql --result-format=csv -q "SELECT * FROM \`$table\`" >"$DOLT_WORK_DIR/${table}.csv"
+	log_info "  Exporting table: $table"
+	dolt sql --result-format=csv -q "SELECT * FROM \`$table\`" >"$DOLT_WORK_DIR/${table}.csv"
 done
 
 # Use Python to handle CSV → SQLite conversion cleanly

@@ -6,10 +6,10 @@ PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 
 # Load .env from project root if present
 if [[ -f "$PROJECT_ROOT/.env" ]]; then
-  # shellcheck disable=SC1091
-  set -a
-  source "$PROJECT_ROOT/.env"
-  set +a
+	# shellcheck disable=SC1091
+	set -a
+	source "$PROJECT_ROOT/.env"
+	set +a
 fi
 
 DB_PATH="${1:-$PROJECT_ROOT/backend/random-2hu-stuff.db}"
@@ -18,17 +18,17 @@ DOLTHUB_REMOTE="${DOLTHUB_REMOTE:-origin}"
 RELEASE_DATE=$(date +%Y%m%d)
 
 if [ ! -f "$DB_PATH" ]; then
-  echo "错误: 找不到数据库文件 $DB_PATH"
-  exit 1
+	echo "错误: 找不到数据库文件 $DB_PATH"
+	exit 1
 fi
 
 if [ ! -d "$DOLT_DIR/.dolt" ]; then
-  echo "错误: $DOLT_DIR 不是有效的 Dolt 仓库"
-  echo "请先执行:"
-  echo "  mkdir -p \"$DOLT_DIR\" && cd \"$DOLT_DIR\""
-  echo "  dolt init"
-  echo "  dolt remote add origin <yourname/random-2hu-stuff>"
-  exit 1
+	echo "错误: $DOLT_DIR 不是有效的 Dolt 仓库"
+	echo "请先执行:"
+	echo "  mkdir -p \"$DOLT_DIR\" && cd \"$DOLT_DIR\""
+	echo "  dolt init"
+	echo "  dolt remote add origin <yourname/random-2hu-stuff>"
+	exit 1
 fi
 
 echo "==> 从 SQLite 导出表为 CSV ..."
@@ -60,40 +60,40 @@ echo "==> 导入到 Dolt 仓库 $DOLT_DIR ..."
 cd "$DOLT_DIR"
 
 column_exists() {
-  local table=$1 column=$2
-  dolt sql -r csv -q \
-    "SELECT column_name FROM information_schema.columns
+	local table=$1 column=$2
+	dolt sql -r csv -q \
+		"SELECT column_name FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND table_name = '$table'
        AND column_name = '$column';" |
-    tail -n +2 |
-    grep -qx "$column"
+		tail -n +2 |
+		grep -qx "$column"
 }
 
 # dolt table import -r replaces rows but preserves the existing schema.
 # Migrate columns added to SQLite before importing, otherwise Dolt silently
 # omits their CSV values.
 if dolt ls | grep -q "^[[:space:]]*videos[[:space:]]*$"; then
-  if ! column_exists videos original_duration; then
-    echo "  添加 videos.original_duration ..."
-    dolt sql -q \
-      "ALTER TABLE videos ADD COLUMN original_duration INT AFTER original_thumbnail;"
-  fi
-  if ! column_exists videos repost_duration; then
-    echo "  添加 videos.repost_duration ..."
-    dolt sql -q \
-      "ALTER TABLE videos ADD COLUMN repost_duration INT AFTER repost_thumbnail;"
-  fi
+	if ! column_exists videos original_duration; then
+		echo "  添加 videos.original_duration ..."
+		dolt sql -q \
+			"ALTER TABLE videos ADD COLUMN original_duration INT AFTER original_thumbnail;"
+	fi
+	if ! column_exists videos repost_duration; then
+		echo "  添加 videos.repost_duration ..."
+		dolt sql -q \
+			"ALTER TABLE videos ADD COLUMN repost_duration INT AFTER repost_thumbnail;"
+	fi
 fi
 
 # 表存在则 replace (-r)，否则 create (-c)
 dolt_import() {
-  local table=$1 file=$2
-  if dolt ls | grep -q "^[[:space:]]*${table}[[:space:]]*$"; then
-    dolt table import -r "$table" "$file"
-  else
-    dolt table import -c "$table" "$file"
-  fi
+	local table=$1 file=$2
+	if dolt ls | grep -q "^[[:space:]]*${table}[[:space:]]*$"; then
+		dolt table import -r "$table" "$file"
+	else
+		dolt table import -c "$table" "$file"
+	fi
 }
 
 dolt_import authors "$TMPDIR/authors.csv"
