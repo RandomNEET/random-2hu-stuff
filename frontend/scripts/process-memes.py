@@ -5,11 +5,23 @@ import argparse
 import re
 import subprocess
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 
 
 def magick(*args):
     return subprocess.check_output(["magick", *map(str, args)], text=True).strip()
+
+
+def frame_delays_ms(path):
+    metadata = magick("identify", "-ping", "-verbose", path)
+    frames = re.split(r"(?m)^Image:", metadata)[1:]
+    delays = []
+    for frame in frames:
+        timing = re.search(r"(?m)^  Delay: (\d+)x([1-9]\d*)$", frame)
+        ticks, rate = map(int, timing.groups()) if timing else (0, 1)
+        delays.append(round(Fraction(ticks * 1000, rate)))
+    return delays
 
 
 def process(source, output, background=None, fuzz=10):
@@ -18,7 +30,7 @@ def process(source, output, background=None, fuzz=10):
         raise ValueError("输出不能覆盖源文件")
     if output.suffix.lower() != ".webp":
         raise ValueError("输出必须为 .webp")
-    delays = magick("identify", "-format", "%T ", source).split()
+    delays = frame_delays_ms(source)
     with tempfile.TemporaryDirectory(prefix="meme-") as work:
         work = Path(work)
         magick(source, "-coalesce", work / "source-%05d.png")
@@ -93,7 +105,7 @@ def process(source, output, background=None, fuzz=10):
                 "200x200",
                 final,
             )
-            animation.extend(["-delay", delay, str(final)])
+            animation.extend(["-delay", f"{delay}x1000", str(final)])
         candidate = work / "result.webp"
         magick(*animation, "-loop", "0", "-define", "webp:lossless=true", candidate)
         rows = [
@@ -102,15 +114,15 @@ def process(source, output, background=None, fuzz=10):
                 candidate,
                 "-coalesce",
                 "-format",
-                "%w %h %T %[channels]\n",
+                "%w %h %[channels]\n",
                 "info:",
             ).splitlines()
         ]
         if not rows or any(
-            row[:2] != ["200", "200"] or "a" not in row[3] for row in rows
+            row[:2] != ["200", "200"] or "a" not in row[2] for row in rows
         ):
             raise ValueError("输出画布或透明通道校验失败")
-        if sum(int(row[2]) for row in rows) != sum(map(int, delays)):
+        if sum(frame_delays_ms(candidate)) != sum(delays):
             raise ValueError("输出动画总时长与源文件不一致")
         # Replace the derived file only after conversion and validation succeed.
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +136,7 @@ def process(source, output, background=None, fuzz=10):
                 staging.replace(output)
             finally:
                 staging.unlink(missing_ok=True)
-    return len(rows), sum(map(int, delays)) * 10
+    return len(rows), sum(delays)
 
 
 def main():
