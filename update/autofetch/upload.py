@@ -614,10 +614,18 @@ def order_plan_path(file_id, sheet_id):
 
 def comparison_cell(row, column):
     value = row[column] if row and column < len(row) else None
-    if value and isinstance(value.get("link"), dict):
-        value = copy.deepcopy(value)
-        value["link"].pop("overwrite", None)
-    return None if not value or value == {"text": ""} else value
+    if not value:
+        return None
+    value = {
+        key: item
+        for key, item in value.items()
+        if not (key in ("text", "formula") and item == "")
+    }
+    if isinstance(value.get("link"), dict):
+        value["link"] = {
+            key: item for key, item in value["link"].items() if key != "overwrite"
+        }
+    return value or None
 
 
 def replacement_cell(value):

@@ -79,6 +79,32 @@ class UploadUpdatesTests(unittest.TestCase):
             self.assertTrue(upload.order_sheet("f", "s"))
             post.assert_not_called()
 
+    def test_resume_accepts_api_blank_cells_after_clearing_rows(self):
+        import json
+
+        blank = {"text": "", "formula": ""}
+        first, second = row("a", "first"), row("b", "second")
+        path = upload.order_plan_path("f", "s")
+        path.write_text(
+            json.dumps(
+                {
+                    "before": [first, second, [blank] * 5],
+                    "after": [first, None, second],
+                }
+            )
+        )
+        actual = [first, [blank] * 5, second]
+        with patch.multiple(
+            upload, ACCESS_TOKEN="test", CLIENT_ID="test", OPEN_ID="test"
+        ), patch.object(upload, "get_sheet_info", return_value=(3, 100)), patch.object(
+            upload, "_fetch_all_api_rows", return_value=actual
+        ), patch.object(
+            upload.requests, "post"
+        ) as post:
+            self.assertTrue(upload.order_sheet("f", "s"))
+            post.assert_not_called()
+        self.assertFalse(path.exists())
+
     def test_natural_sort_updates_only_changed_cells_and_keeps_links(self):
         original = [
             row("a", "第十话", "source10", "b10") + [None] * 21,
