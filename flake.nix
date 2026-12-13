@@ -55,6 +55,7 @@
           ];
           shellHook = ''
             export PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+            export DOLT_ROOT_PATH="$PROJECT_ROOT"
           '';
         };
         formatter = fmt.config.build.wrapper;

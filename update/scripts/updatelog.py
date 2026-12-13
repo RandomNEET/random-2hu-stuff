@@ -40,7 +40,7 @@ def _load_env(env_file):
                 key = key.strip()
                 val = val.strip()
                 if key and key not in os.environ:
-                    os.environ[key] = val
+                    os.environ[key] = os.path.expandvars(val)
     except OSError:
         pass
 

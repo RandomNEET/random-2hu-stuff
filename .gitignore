@@ -39,6 +39,7 @@ bcookies.txt
 
 __pycache__/
 dolt/
+.dolt/
 
 !backend/full-data.csv
 !update/scripts/content.log

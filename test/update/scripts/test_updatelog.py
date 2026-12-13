@@ -50,6 +50,27 @@ class AnnouncementEntryTests(unittest.TestCase):
         self.assertIsNone(updatelog.generate_update_entry(0, -1, 0))
 
 
+class LoadEnvTests(unittest.TestCase):
+    def test_expands_vars_and_preserves_existing_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "PROJECT_ROOT=/tmp/custom-root\n"
+                "DOLT_ROOT_PATH=$PROJECT_ROOT\n"
+                "DOLTHUB_REPO=from-file/repo\n",
+                encoding="utf-8",
+            )
+            clean_env = dict(os.environ)
+            clean_env.pop("PROJECT_ROOT", None)
+            clean_env.pop("DOLT_ROOT_PATH", None)
+            clean_env["DOLTHUB_REPO"] = "existing/repo"
+            with patch.dict(os.environ, clean_env, clear=True):
+                updatelog._load_env(env_file)
+                self.assertEqual(os.environ.get("PROJECT_ROOT"), "/tmp/custom-root")
+                self.assertEqual(os.environ.get("DOLT_ROOT_PATH"), "/tmp/custom-root")
+                self.assertEqual(os.environ.get("DOLTHUB_REPO"), "existing/repo")
+
+
 class UpdateLogIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
