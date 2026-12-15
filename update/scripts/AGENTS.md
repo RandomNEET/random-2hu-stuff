@@ -16,6 +16,7 @@
 | `updatelog.py`、`content.log`                                                                    | 根据统计生成公告并记录历史统计                                              |
 | `upload.sh`、`dolt-push.sh`                                                                      | 发布工具；不是测试入口                                                      |
 | `dump-cookies.sh`                                                                                | 获取本地认证材料，不记录其输出内容到文档或测试                              |
+| `justfile`                                                                                       | 常用导入、查重、元数据更新、导出、公告和发布命令入口                        |
 
 ## 数据写入边界
 

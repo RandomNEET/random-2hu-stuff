@@ -31,6 +31,10 @@
           mkdir -p $out/bin
           ln -s ${pythonEnv}/bin/python $out/bin/py
         '';
+        justWrapper = pkgs.runCommand "just-wrapper" { } ''
+          mkdir -p $out/bin
+          ln -s ${pkgs.just}/bin/just $out/bin/j
+        '';
         fmt = treefmt-nix.lib.evalModule pkgs {
           projectRootFile = "flake.nix";
           programs = {
@@ -52,6 +56,8 @@
             pkgs.sqlitebrowser
             pkgs.deno
             pkgs.dolt
+            pkgs.just
+            justWrapper
           ];
           shellHook = ''
             export PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"

@@ -1,0 +1,74 @@
+py := "py"
+dls_dir := env_var_or_default("DLS_DIR", env_var("HOME") + "/dls")
+cookies_file := "cookies.txt"
+
+# 列出可用命令
+default:
+    @just --list --unsorted
+
+# 导出浏览器 cookies
+cookies *args:
+    ./dump-cookies.sh {{args}}
+
+# 清理指定批次 CSV
+clean name="1":
+    {{py}} csv-cleaner.py "{{dls_dir}}/待添加视频-{{name}}.csv" "import-{{name}}.csv"
+
+# 清理 autofetch CSV
+clean-autofetch:
+    {{py}} csv-cleaner.py "{{dls_dir}}/待添加视频-autofetch.csv" "import-autofetch.csv"
+
+# 清理指定路径 CSV
+clean-file input output:
+    {{py}} csv-cleaner.py "{{input}}" "{{output}}"
+
+# 导入指定批次 CSV
+import name="1" *args:
+    {{py}} csv-import.py "import-{{name}}.csv" --cookies "{{cookies_file}}" {{args}}
+
+# 导入 autofetch CSV
+import-autofetch *args:
+    {{py}} csv-import.py "import-autofetch.csv" --cookies "{{cookies_file}}" {{args}}
+
+# 导入指定路径 CSV
+import-file file *args:
+    {{py}} csv-import.py "{{file}}" --cookies "{{cookies_file}}" {{args}}
+
+# 检查疑似重复作者
+dup-authors *args:
+    {{py}} find-duplicate-authors.py {{args}}
+
+# 检查疑似重复视频
+dup-videos:
+    {{py}} find-duplicate-videos.py
+
+# 执行全部查重检查
+dup: dup-authors dup-videos
+
+# 更新指定 ID 后的作者信息及链接
+authors-after id *args:
+    {{py}} update-author-info.py --update-links --update-all --author-id-after "{{id}}" {{args}}
+
+# 更新全部作者名称和头像
+authors *args:
+    {{py}} update-author-info.py --update-all {{args}}
+
+# 更新视频元数据
+metadata *args:
+    {{py}} metadata-updater.py --cookies "{{cookies_file}}" {{args}}
+
+# 导出数据库到 CSV
+export *args:
+    {{py}} export-database.py {{args}}
+
+# 生成更新公告并记录统计
+updatelog *args:
+    {{py}} updatelog.py {{args}}
+
+# 格式化仓库代码
+fmt:
+    nix fmt
+
+# 上传并部署网站
+upload mode="all":
+    ./upload.sh {{mode}}
