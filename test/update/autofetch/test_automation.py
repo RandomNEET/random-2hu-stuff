@@ -352,6 +352,79 @@ class AutomationTests(unittest.TestCase):
             state["20261107-daily"]["deadline"], "2026-11-08T03:00:00+08:00"
         )
 
+    def test_read_remote_logs_sanitized_api_and_http_errors(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import Mock
+
+        import requests
+
+        cfg = {"file_id": "f", "sheet_id": "s"}
+        meta_err = Mock()
+        meta_err.raise_for_status.return_value = None
+        meta_err.json.return_value = {
+            "code": 400006,
+            "message": "Authentication Internal Error secret-token",
+        }
+        output = io.StringIO()
+        with patch.multiple(
+            upload, ACCESS_TOKEN="secret-token", CLIENT_ID="client", OPEN_ID="openid"
+        ), patch.object(requests, "get", return_value=meta_err), redirect_stdout(
+            output
+        ):
+            with self.assertRaisesRegex(RuntimeError, "^invalid_sheet_metadata$"):
+                a.read_remote(cfg)
+        self.assertIn("code=400006", output.getvalue())
+        self.assertIn("[REDACTED]", output.getvalue())
+        self.assertNotIn("secret-token", output.getvalue())
+
+        meta_ok = Mock()
+        meta_ok.raise_for_status.return_value = None
+        meta_ok.json.return_value = {
+            "code": 0,
+            "properties": [{"sheetId": "s", "rowCount": 2}],
+        }
+        page_err = Mock()
+        page_err.raise_for_status.return_value = None
+        page_err.json.return_value = {
+            "code": 400007,
+            "message": "Invalid range secret-token",
+        }
+        output = io.StringIO()
+        with patch.multiple(
+            upload, ACCESS_TOKEN="secret-token", CLIENT_ID="client", OPEN_ID="openid"
+        ), patch.object(
+            requests, "get", side_effect=[meta_ok, page_err]
+        ), redirect_stdout(
+            output
+        ):
+            with self.assertRaisesRegex(RuntimeError, "^invalid_sheet_rows$"):
+                a.read_remote(cfg)
+        self.assertIn("code=400007", output.getvalue())
+        self.assertIn("[REDACTED]", output.getvalue())
+        self.assertNotIn("secret-token", output.getvalue())
+
+        http_resp = Mock(status_code=401)
+        http_resp.json.return_value = {
+            "code": 401001,
+            "message": "Unauthorized secret-token",
+        }
+        http_resp.raise_for_status.side_effect = requests.HTTPError(
+            "401 Client Error", response=http_resp
+        )
+        output = io.StringIO()
+        with patch.multiple(
+            upload, ACCESS_TOKEN="secret-token", CLIENT_ID="client", OPEN_ID="openid"
+        ), patch.object(requests, "get", return_value=http_resp), redirect_stdout(
+            output
+        ):
+            with self.assertRaises(requests.HTTPError):
+                a.read_remote(cfg)
+        self.assertIn("HTTP 401", output.getvalue())
+        self.assertIn("code=401001", output.getvalue())
+        self.assertIn("[REDACTED]", output.getvalue())
+        self.assertNotIn("secret-token", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

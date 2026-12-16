@@ -117,9 +117,16 @@ def read_remote(config):
     }
     base = f"https://docs.qq.com/openapi/spreadsheet/v3/files/{config['file_id']}"
     response = requests.get(base, headers=headers, timeout=20)
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as error:
+        print(f"[错误] 读取工作表元数据失败：{upload.format_request_error(error)}")
+        raise
     body = response.json()
     if body.get("code", 0) != 0:
+        detail = upload.api_error_detail(body)
+        if detail:
+            print(f"[错误] 读取工作表元数据失败：{detail}")
         raise RuntimeError("invalid_sheet_metadata")
     props = [
         p
@@ -137,9 +144,16 @@ def read_remote(config):
             headers=headers,
             timeout=20,
         )
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except requests.HTTPError as error:
+            print(f"[错误] 读取工作表数据失败：{upload.format_request_error(error)}")
+            raise
         body = response.json()
         if body.get("code", 0) != 0 or "rows" not in body.get("gridData", {}):
+            detail = upload.api_error_detail(body)
+            if detail:
+                print(f"[错误] 读取工作表数据失败：{detail}")
             raise RuntimeError("invalid_sheet_rows")
         chunk = body["gridData"]["rows"]
         # Missing rows may be trailing blanks, but cannot safely establish placement.

@@ -354,6 +354,82 @@ class UploadUpdatesTests(unittest.TestCase):
             post.assert_not_called()
             self.assertTrue(path.exists())
 
+    def test_metadata_and_page_errors_log_redacted_api_details(self):
+        meta_err = Mock()
+        meta_err.raise_for_status.return_value = None
+        meta_err.json.return_value = {
+            "code": 400006,
+            "message": "Authentication Internal Error secret-token",
+        }
+        page_err = Mock()
+        page_err.raise_for_status.return_value = None
+        page_err.json.return_value = {
+            "code": 400007,
+            "message": "Page Token Expired secret-token",
+        }
+        meta_ok = Mock()
+        meta_ok.raise_for_status.return_value = None
+        meta_ok.json.return_value = {
+            "code": 0,
+            "properties": [{"sheetId": "s", "rowCount": 2, "rowTotal": 100}],
+        }
+        for responses, expected_code in (
+            ([meta_err], "code=400006"),
+            ([meta_ok, page_err], "code=400007"),
+        ):
+            with self.subTest(expected_code=expected_code):
+                output = io.StringIO()
+                with patch.multiple(
+                    upload,
+                    ACCESS_TOKEN="secret-token",
+                    CLIENT_ID="client",
+                    OPEN_ID="openid",
+                ), patch.object(
+                    upload.requests, "get", side_effect=responses * 2
+                ), redirect_stdout(
+                    output
+                ):
+                    self.assertFalse(
+                        upload.upload_to_tdocs(
+                            [["a"]], {"file_id": "f", "sheet_id": "s"}
+                        )
+                    )
+                    self.assertFalse(upload.order_sheet("f", "s"))
+                text = output.getvalue()
+                self.assertIn(expected_code, text)
+                self.assertIn("[REDACTED]", text)
+                self.assertNotIn("secret-token", text)
+
+    def test_main_exits_nonzero_when_post_upload_order_fails(self):
+        from datetime import datetime
+
+        today = datetime.now().strftime("%Y%m%d")
+        row_line = "author,https://source.test,title,https://bili.test,1\n"
+        for argv, filename in (
+            ([], f"author-{today}.csv"),
+            (["--upload-only"], f"combined-{today}.csv"),
+        ):
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as directory:
+                csv_dir = Path(directory)
+                (csv_dir / filename).write_text(row_line, encoding="utf-8")
+                cfg = {
+                    "file_id": "f",
+                    "sheet_id": "s",
+                    "csv_dir": str(csv_dir),
+                    "time_range": "today",
+                }
+                with patch.object(
+                    upload, "load_upload_config", return_value=cfg
+                ), patch.object(
+                    upload, "upload_to_tdocs", return_value=True
+                ), patch.object(
+                    upload, "order_sheet", return_value=False
+                ) as order:
+                    with self.assertRaises(SystemExit) as exc:
+                        upload.main(argv)
+                    self.assertEqual(exc.exception.code, 1)
+                    order.assert_called_once_with("f", "s", dry_run=False)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -296,7 +296,12 @@ def get_sheet_info(file_id: str, sheet_id: str):
     response.raise_for_status()
     data = response.json()
     if data.get("code", 0) != 0:
-        raise RuntimeError("工作表元数据接口返回错误")
+        detail = api_error_detail(data)
+        raise RuntimeError(
+            f"工作表元数据接口返回错误（{detail}）"
+            if detail
+            else "工作表元数据接口返回错误"
+        )
     matches = [
         p for p in data.get("properties", []) if str(p.get("sheetId")) == str(sheet_id)
     ]
@@ -324,7 +329,12 @@ def _fetch_all_api_rows(file_id: str, sheet_id: str, total_rows: int) -> list:
         response.raise_for_status()
         data = response.json()
         if data.get("code", 0) != 0:
-            raise RuntimeError("工作表分页接口返回错误")
+            detail = api_error_detail(data)
+            raise RuntimeError(
+                f"工作表分页接口返回错误（{detail}）"
+                if detail
+                else "工作表分页接口返回错误"
+            )
         chunk = data.get("gridData", {}).get("rows")
         if not isinstance(chunk, list) or len(chunk) != end - start:
             raise RuntimeError("工作表分页不完整，取消写入")
@@ -380,7 +390,9 @@ def upload_to_tdocs(
                 start_row = 0
                 print("→ 表格为空，将从第 1 行开始写入")
         except Exception as error:
-            print(f"[错误] 无法安全确定追加位置（{type(error).__name__}），取消上传")
+            print(
+                f"[错误] 无法安全确定追加位置：{format_request_error(error)}，取消上传"
+            )
             return False
 
     if not dry_run:
@@ -474,7 +486,7 @@ def upload_to_tdocs(
                 )
                 return True
             elif "code" in body and body.get("code") != 0:
-                print(f"  业务错误: code={body.get('code')}, msg={body.get('message')}")
+                print(f"  业务错误: {api_error_detail(body)}")
                 return False
             else:
                 print(f"  未知响应格式: {json.dumps(body, ensure_ascii=False)}")
@@ -707,6 +719,35 @@ def safe_api_message(value):
     return " ".join(message.split())[:300]
 
 
+def api_error_detail(body) -> str:
+    """格式化接口业务错误摘要并脱敏凭据。"""
+    if not isinstance(body, dict):
+        return ""
+    code = body.get("code")
+    msg = body.get("message", body.get("msg"))
+    if code is None and msg is None:
+        return ""
+    return f"code={safe_api_message(code)}, message={safe_api_message(msg)}"
+
+
+def format_request_error(error) -> str:
+    """格式化请求与业务异常摘要并脱敏凭据。"""
+    if isinstance(error, requests.HTTPError):
+        response = error.response
+        detail = f"HTTP {response.status_code}" if response is not None else "HTTP 错误"
+        if response is not None:
+            try:
+                api_detail = api_error_detail(response.json())
+                if api_detail:
+                    detail += f", {api_detail}"
+            except ValueError:
+                pass
+        return detail
+    if isinstance(error, requests.RequestException):
+        return type(error).__name__
+    return safe_api_message(str(error))
+
+
 def validate_order_response(body, requests_sent, offset=0):
     """逐项检查写入结果，保留错误码和对应位置，不输出原始响应。"""
     if not isinstance(body, dict):
@@ -761,7 +802,7 @@ def order_sheet(file_id, sheet_id, dry_run=False):
         if len(original_rows) != row_count:
             raise RuntimeError("工作表数据不完整")
     except Exception as error:
-        print(f"[错误] 读取失败（{type(error).__name__}），取消整理，未写入")
+        print(f"[错误] 读取失败：{format_request_error(error)}，取消整理，未写入")
         return False
     plan_path = order_plan_path(file_id, sheet_id)
     try:
@@ -853,25 +894,7 @@ def order_sheet(file_id, sheet_id, dry_run=False):
         print(f"✓ 整理完成，更新了 {updated} 个单元格")
         return True
     except Exception as error:
-        if isinstance(error, requests.HTTPError):
-            response = error.response
-            detail = (
-                f"HTTP {response.status_code}" if response is not None else "HTTP 错误"
-            )
-            if response is not None:
-                try:
-                    body = response.json()
-                    if isinstance(body, dict):
-                        detail += (
-                            f", code={safe_api_message(body.get('code'))}, "
-                            f"message={safe_api_message(body.get('message', body.get('msg')))}"
-                        )
-                except ValueError:
-                    pass
-        elif isinstance(error, requests.RequestException):
-            detail = type(error).__name__
-        else:
-            detail = safe_api_message(str(error))
+        detail = format_request_error(error)
         print(f"[错误] 整理写入失败：{detail}")
         print(f"  已停止后续请求；恢复快照保留在 {plan_path}，核对后可继续重试")
         return False
@@ -932,7 +955,9 @@ def main(argv=None):
             fid = upload_cfg.get("file_id")
             sid = upload_cfg.get("sheet_id")
             if fid and sid:
-                order_sheet(fid, sid, dry_run=False)
+                if not order_sheet(fid, sid, dry_run=False):
+                    print("\n❌ 整理失败")
+                    sys.exit(1)
             else:
                 print("[警告] 缺少 file_id/sheet_id，无法自动整理")
         elif dry_run:
@@ -1022,7 +1047,9 @@ def main(argv=None):
         fid = upload_cfg.get("file_id")
         sid = upload_cfg.get("sheet_id")
         if fid and sid:
-            order_sheet(fid, sid, dry_run=False)
+            if not order_sheet(fid, sid, dry_run=False):
+                print("\n❌ 整理失败")
+                sys.exit(1)
         else:
             print("[警告] 缺少 file_id/sheet_id，无法自动整理")
     elif dry_run:
