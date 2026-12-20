@@ -1,9 +1,16 @@
 import csv
+import io
+import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import quote
+
+import requests
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "update" / "autofetch"))
@@ -125,6 +132,104 @@ class FetcherTests(unittest.TestCase):
                 fetcher.load_existing_bvids(root),
                 {"BV1Ab411c7mD", "BV1Q541167Qg"},
             )
+
+    def test_fetch_rss_passes_access_key_only_when_provided(self):
+        class Response:
+            text = "rss"
+
+            def raise_for_status(self):
+                pass
+
+        class Session:
+            def __init__(self):
+                self.calls = []
+
+            def get(self, url, **kwargs):
+                self.calls.append((url, kwargs))
+                return Response()
+
+        session = Session()
+        fetcher.fetch_rss("https://rsshub.test/", "123", session, 8, access_key=None)
+        fetcher.fetch_rss("https://rsshub.test/", "123", session, 8, access_key="")
+        secret = "my+secret/key="
+        fetcher.fetch_rss("https://rsshub.test/", "123", session, 8, access_key=secret)
+
+        self.assertNotIn("params", session.calls[0][1])
+        self.assertNotIn("params", session.calls[1][1])
+        self.assertEqual(
+            session.calls[2][0], "https://rsshub.test/bilibili/user/video/123"
+        )
+        self.assertEqual(session.calls[2][1]["params"], {"key": secret})
+
+    def test_main_reads_rsshub_access_key_from_dotenv_and_env_precedence(self):
+        rss_xml = "<rss><channel><title>author</title></channel></rss>"
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "config").mkdir()
+            (root / "config" / "fetcher.jsonc").write_text(
+                '{"baseurl": "https://rsshub.test", "users": ["123"]}',
+                encoding="utf-8",
+            )
+            (root / "config" / ".env").write_text(
+                "RSSHUB_ACCESS_KEY=from-dotenv\n", encoding="utf-8"
+            )
+
+            with patch.dict(os.environ, {}, clear=True), patch.object(
+                fetcher, "__file__", str(root / "fetcher.py")
+            ), patch.object(fetcher, "fetch_rss", return_value=rss_xml) as fetch_mock:
+                fetcher.main([])
+                self.assertEqual(
+                    fetch_mock.call_args.kwargs["access_key"], "from-dotenv"
+                )
+
+            with patch.dict(
+                os.environ, {"RSSHUB_ACCESS_KEY": "from-env"}, clear=True
+            ), patch.object(
+                fetcher, "__file__", str(root / "fetcher.py")
+            ), patch.object(
+                fetcher, "fetch_rss", return_value=rss_xml
+            ) as fetch_mock:
+                fetcher.main([])
+                self.assertEqual(fetch_mock.call_args.kwargs["access_key"], "from-env")
+
+    def test_rss_error_output_redacts_access_key(self):
+        secret = "my+secret/key="
+        encoded = quote(secret, safe="")
+        sanitized = fetcher.sanitize_error(
+            f"403 for https://rsshub.test/u?key={encoded}&code=abc123 raw={secret}",
+            secret,
+        )
+        self.assertNotIn(secret, sanitized)
+        self.assertNotIn(encoded, sanitized)
+        self.assertNotIn("abc123", sanitized)
+        self.assertIn("key=[REDACTED]", sanitized)
+        self.assertIn("code=[REDACTED]", sanitized)
+        self.assertIn("raw=[REDACTED]", sanitized)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "config").mkdir()
+            (root / "config" / "fetcher.jsonc").write_text(
+                '{"baseurl": "https://rsshub.test", "users": ["123"]}',
+                encoding="utf-8",
+            )
+            (root / "config" / ".env").write_text(
+                f"RSSHUB_ACCESS_KEY={secret}\n", encoding="utf-8"
+            )
+            output = io.StringIO()
+            err = requests.HTTPError(
+                f"403 Client Error for url: https://rsshub.test/bilibili/user/video/123?key={encoded} ({secret})"
+            )
+            with patch.dict(os.environ, {}, clear=True), patch.object(
+                fetcher, "__file__", str(root / "fetcher.py")
+            ), patch.object(fetcher, "fetch_rss", side_effect=err), redirect_stdout(
+                output
+            ):
+                fetcher.main([])
+            text = output.getvalue()
+            self.assertIn("[REDACTED]", text)
+            self.assertNotIn(secret, text)
+            self.assertNotIn(encoded, text)
 
 
 if __name__ == "__main__":

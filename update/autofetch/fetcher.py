@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from importlib import import_module
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, quote_plus
 from xml.etree import ElementTree as ET
 
 import requests
@@ -315,8 +316,33 @@ def load_existing_bvids(output_dir: Path) -> set[str]:
 # ==================== RSS 获取与解析 ====================
 
 
-def fetch_rss(baseurl: str, user_id: str, session=requests, timeout: float = 30) -> str:
-    """从 RSSHub 获取指定用户的视频 RSS XML。"""
+def sanitize_error(error: Any, access_key: str | None = None) -> str:
+    """脱敏错误信息中的 RSSHub 密钥参数"""
+    message = str(error)
+    if access_key:
+        for token in (
+            access_key,
+            quote(access_key, safe=""),
+            quote_plus(access_key),
+        ):
+            if token:
+                message = message.replace(token, "[REDACTED]")
+    return re.sub(
+        r"([?&](?:key|code)=)[^&\s'\"<>]+",
+        r"\1[REDACTED]",
+        message,
+        flags=re.IGNORECASE,
+    )
+
+
+def fetch_rss(
+    baseurl: str,
+    user_id: str,
+    session=requests,
+    timeout: float = 30,
+    access_key: str | None = None,
+) -> str:
+    """从 RSSHub 获取指定用户的视频 RSS XML"""
     url = f"{baseurl.rstrip('/')}/bilibili/user/video/{user_id}"
     headers = {
         "User-Agent": (
@@ -325,7 +351,10 @@ def fetch_rss(baseurl: str, user_id: str, session=requests, timeout: float = 30)
             "Chrome/120.0.0.0 Safari/537.36"
         )
     }
-    resp = session.get(url, headers=headers, timeout=timeout)
+    kwargs: dict[str, Any] = {"headers": headers, "timeout": timeout}
+    if access_key:
+        kwargs["params"] = {"key": access_key}
+    resp = session.get(url, **kwargs)
     resp.raise_for_status()
     return resp.text
 
@@ -424,6 +453,7 @@ def main(argv=None):
 
     # ---------- 全局默认值 ----------
     baseurl = config.get("baseurl", "https://rsshub.defnothowl.com")
+    access_key = os.getenv("RSSHUB_ACCESS_KEY", "").strip() or None
     time_range = (
         args.time_range
         if args.time_range is not None
@@ -584,7 +614,11 @@ def main(argv=None):
                 print("  使用已成功读取的 RSS，只继续未完成视频")
             else:
                 xml_content = fetch_rss(
-                    baseurl, uid, retry_session, timeout=request_timeout
+                    baseurl,
+                    uid,
+                    retry_session,
+                    timeout=request_timeout,
+                    access_key=access_key,
                 )
                 author, items = parse_rss(xml_content)
                 if author is None:
@@ -664,15 +698,15 @@ def main(argv=None):
 
         except requests.RequestException as e:
             fail("rss", uid)
-            print(f"  [警告] 网络请求失败: {e}")
+            print(f"  [警告] 网络请求失败: {sanitize_error(e, access_key)}")
             continue
         except ET.ParseError as e:
             fail("rss", uid)
-            print(f"  [警告] XML 解析失败: {e}")
+            print(f"  [警告] XML 解析失败: {sanitize_error(e, access_key)}")
             continue
         except Exception as e:
             fail("rss", uid)
-            print(f"  [警告] 未知错误: {e}")
+            print(f"  [警告] 未知错误: {sanitize_error(e, access_key)}")
             continue
         finally:
             if args.report:

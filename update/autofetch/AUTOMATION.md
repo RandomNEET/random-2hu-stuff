@@ -32,7 +32,7 @@ test -f config/.env || cp config/.env.example config/.env
 chmod 600 config/.env cookies.txt
 ```
 
-在 `config/.env` 中填写腾讯文档认证以及 163 SMTP 发件账户、授权码和收件地址。已有 `.env` 只需按 `config/.env.example` 补上邮件字段，不要覆盖原有认证；B 站 cookies 仍按 processor 配置读取。不要提交这些文件。cron 环境需要可用的 `python3` 创建 venv；若 NixOS 未提供，先在含 Python 的开发环境完成安装，确保 `.venv/bin/python` 在退出环境后仍可执行。
+在 `config/.env` 中填写腾讯文档认证以及 163 SMTP 发件账户、授权码和收件地址。若 RSSHub 启用了 `ACCESS_KEY`，也在 `config/.env` 中配置 `RSSHUB_ACCESS_KEY`（`fetcher.py` 会以 `?key=` 传递并在错误日志中脱敏）。已有 `.env` 只需按 `config/.env.example` 补上对应字段，不要覆盖原有认证；B 站 cookies 仍按 processor 配置读取。不要提交这些文件。cron 环境需要可用的 `python3` 创建 venv；若 NixOS 未提供，先在含 Python 的开发环境完成安装，确保 `.venv/bin/python` 在退出环境后仍可执行。
 
 先安装代码并运行自动测试，再用 `crontab -e` 添加以下一整行（需先安装并启用 cron 服务）：
 

@@ -37,7 +37,7 @@
 - 保留完全相同行去重、分组、空行及表格单元格转换规则；在线整理涉及批量修改，测试应核对请求内容和顺序，不能拿真实表格试运行。
 - `config/.env` 中的腾讯文档认证、cookies、状态和输出仅留本地。不要在报错、夹具或文档中复制令牌及 cookie 内容。
 
-- `env.py` 共享 `.env` 读取逻辑，已有环境变量优先；fetcher/processor 从脚本目录读取，upload 保留工作目录语义。标准小写代理变量同时作用于 requests 和 yt-dlp；部署清单须包含该模块。
+- `env.py` 共享 `.env` 读取逻辑，已有环境变量优先；fetcher/processor 从脚本目录读取，upload 保留工作目录语义。标准小写代理变量同时作用于 requests 和 yt-dlp；`fetcher.py` 从环境/`config/.env` 读取可选 `RSSHUB_ACCESS_KEY` 作为 RSSHub `key` 查询参数并在错误输出中脱敏；部署清单须包含该模块。
 
 ## 定时自动运行
 
