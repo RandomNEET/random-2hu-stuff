@@ -61,6 +61,10 @@ metadata *args:
 export *args:
     {{py}} export-database.py {{args}}
 
+# 导出并推送数据到 DoltHub
+dolt-push *args:
+    ./dolt-push.sh {{args}}
+
 # 生成更新公告并记录统计
 updatelog *args:
     {{py}} updatelog.py {{args}}
